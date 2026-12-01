@@ -12,6 +12,22 @@ contract (keys, kinds, required-ness, `null` semantics) changes shape.
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-01
+
+### Added
+
+- `imagespec.untrusted`: a Home-Assistant-free safety layer for payloads written
+  by an untrusted party such as an LLM, moved out of the hass-ble-esl
+  integration so e-paper and label-printer hosts can share it. It has
+  `validate_untrusted_payload` (element allowlist, canvas-relative number,
+  text and loop limits), `fetch_public_image` / `validate_dlimg_url` (https and
+  `data:` only, public hosts only, DNS-rebinding safe, redirect re-checks,
+  size and pixel caps), and `Sandbox`, which renders in a memory/CPU-limited
+  child process with a wall-clock timeout and an output cap. `decode_data_url`
+  returns the bytes of a `data:` URL the way the renderer reads them.
+- `UntrustedPolicy` / `DEFAULT_POLICY`: the allowed element types, limits and
+  image caps as parameters; the defaults match the e-paper tag values.
+
 ## [1.2.1] — 2026-11-21
 
 ### Fixed
