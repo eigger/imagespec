@@ -312,6 +312,56 @@ below.
   - `"image"`: the drawing rotates;
     output dimensions swap.
 
+## Untrusted payloads
+
+A payload written by a language model can be steered by text the agent read
+elsewhere, so it should get far less than one an administrator wrote.
+`imagespec.untrusted` is a host-independent safety layer for that case:
+
+- `validate_untrusted_payload(payload, decode=True, canvas=None, policy=DEFAULT_POLICY)`
+  raises `ValueError` unless the payload uses only allowed element types, keeps
+  every number bounded relative to `canvas` (`(width, height)`), caps text and
+  loop counts, and only references `https://` or `data:` images.
+- `fetch_public_image(url, *, policy, ssl_context=None)` is a blocking
+  `image_fetcher` for `RenderContext`: https only, every address of the host
+  must be public, it connects to the address it checked (DNS-rebinding safe),
+  re-checks up to 3 redirects, and caps bytes and pixels. `ssl_context`
+  defaults to `ssl.create_default_context()`. `make_image_fetcher(policy, ssl_context)`
+  binds the arguments; `validate_dlimg_url(url, *, decode=True, policy=...)`
+  is the static URL check.
+- `Sandbox` renders in a child process (`python -m imagespec.untrusted._worker`)
+  that caps its own memory and CPU, while the parent enforces a wall-clock
+  timeout and an output size and kills the child on overrun. One render runs at
+  a time per `Sandbox`.
+- `UntrustedPolicy` (frozen dataclass; `DEFAULT_POLICY` holds the e-paper tag
+  values) makes the allowed element types, every limit and the image caps
+  parameters, e.g. `dataclasses.replace(DEFAULT_POLICY, allowed_types=frozenset({"text", "qrcode"}))`.
+
+```python
+from dataclasses import replace
+from imagespec.untrusted import DEFAULT_POLICY, Sandbox, SandboxError
+
+policy = replace(DEFAULT_POLICY, max_elements=50)
+sandbox = Sandbox(policy=policy, font_dirs=["/path/to/fonts"], timeout=20)
+try:
+    # width/height: the unrotated canvas; history: rows you fetched for `plot` elements
+    image = await sandbox.render(
+        payload,
+        384,
+        240,
+        palette="bw",
+        rotate=0,
+        history={"sensor.temp": [{"state": "21", "last_changed": "2026-01-01T00:00:00+00:00"}]},
+    )
+except SandboxError as err:  # a RenderError subclass: refused, failed or stopped
+    print(err)
+```
+
+`Sandbox.render_png(...)` returns the PNG bytes instead of a `PIL.Image`. The
+worker gets a minimal environment and only the data the host passes in (it is
+not an OS-level jail: no network or filesystem isolation). The memory cap uses `RLIMIT_DATA` on Linux;
+macOS ignores it, so only the CPU limit and the timeout apply there.
+
 ## Integrating into a host
 
 Build a `RenderContext` (palette, font lookup, history provider), call
